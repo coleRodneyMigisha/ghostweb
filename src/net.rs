@@ -22,11 +22,12 @@ pub enum Where {
 /// script must not be able to send anything out by sending us somewhere.
 pub fn navigation(uri: &str, clicked: bool, online: bool) -> Where {
     let starts = |schemes: &[&str]| schemes.iter().any(|s| uri.starts_with(s));
-    if starts(&["file:", "about:", "data:", "blob:"]) {
+    let local = starts(&["file:", "about:", "data:", "blob:"]);
+    // With the network on, a page may also move itself around the web.
+    let own_move = online && !clicked && starts(&["http:", "https:"]);
+    if local || own_move {
         Where::Here
-    } else if starts(&["http:", "https:"]) && online && !clicked {
-        Where::Here
-    } else if starts(&["http:", "https:", "mailto:"]) && clicked {
+    } else if clicked && starts(&["http:", "https:", "mailto:"]) {
         Where::Outside
     } else {
         Where::Nowhere
