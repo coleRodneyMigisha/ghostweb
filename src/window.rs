@@ -162,9 +162,9 @@ impl Window {
             self.network.add_css_class("on");
             self.network.set_text("network on");
         } else {
-            let mut proxy = webkit6::NetworkProxySettings::new(Some(NO_PROXY), &[]);
+            let proxy = webkit6::NetworkProxySettings::new(Some(NO_PROXY), &[]);
             self.session
-                .set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&mut proxy));
+                .set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&proxy));
             match &self.rules {
                 Some(rules) => self.content.add_filter(rules),
                 // Without the rules only the dead proxy stands; say so.
