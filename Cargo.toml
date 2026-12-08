@@ -1,0 +1,14 @@
+[package]
+name = "ghostweb"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+gtk4 = { version = "0.11", features = ["v4_12"] }
+webkit6 = { version = "0.6", features = ["v2_46"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

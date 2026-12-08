@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ghostweb icon: angle brackets and a slash on the ghost family square. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="mist" cx="0.86" cy="0.12" r="0.85">
+      <stop offset="0" stop-color="#e8e8f0" stop-opacity="0.20"/>
+      <stop offset="0.55" stop-color="#e8e8f0" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#e8e8f0" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <g id="web" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M44 44L20 66L44 88M84 44L108 66L84 88M72 36L56 96"/>
+    </g>
+  </defs>
+  <rect width="128" height="128" rx="28" ry="28" fill="#0b0b0f"/>
+  <rect width="128" height="128" rx="28" ry="28" fill="url(#mist)"/>
+  <use href="#web" stroke="#e8e8f0" stroke-opacity="0.35" stroke-width="12" filter="url(#glow)"/>
+  <use href="#web" stroke="#e8e8f0" stroke-opacity="0.88" stroke-width="8"/>
+</svg>

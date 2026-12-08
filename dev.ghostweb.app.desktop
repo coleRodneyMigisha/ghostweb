@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ghostweb
+GenericName=HTML Viewer
+Comment=A quiet, offline viewer for local HTML files
+Exec=ghostweb %F
+Icon=ghostweb
+Terminal=false
+Categories=Utility;Viewer;
+MimeType=text/html;application/xhtml+xml;
+Keywords=html;web;page;
