@@ -1,4 +1,5 @@
-//! ghostweb: a small window for local HTML files, offline unless asked.
+//! ghostweb: a small window for local HTML files and pages served by this
+//! computer, offline unless asked.
 
 mod net;
 mod theme;
@@ -7,10 +8,10 @@ mod window;
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
+use window::Page;
 
-const HELP: &str = "ghostweb FILE.html...
+const HELP: &str = "ghostweb FILE.html... | http://127.0.0.1:PORT/...
   --version, --help
 ";
 
@@ -38,13 +39,29 @@ fn main() -> glib::ExitCode {
     let rules: Rc<RefCell<Option<Option<webkit6::UserContentFilter>>>> = Rc::default();
     app.connect_command_line(move |app, line| {
         let cwd = line.cwd();
-        let files: Vec<PathBuf> = line
-            .arguments()
-            .into_iter()
-            .skip(1)
-            .filter(|a| !a.to_string_lossy().starts_with("--"))
-            .map(|a| window::resolve(a.into(), cwd.as_deref()))
-            .collect();
+        let mut files = Vec::new();
+        let mut served = Vec::new();
+        for arg in line.arguments().into_iter().skip(1) {
+            let text = arg.to_string_lossy().into_owned();
+            if text.starts_with("--") {
+                continue;
+            }
+            match net::loopback_origin(&text) {
+                Some(origin) => served.push((text, origin)),
+                None => files.push(Page::File(window::resolve(arg.into(), cwd.as_deref()))),
+            }
+        }
+        // Each served page gets rules naming its own origin.
+        for (uri, origin) in served {
+            let (app, hold) = (app.clone(), app.hold());
+            window::with_rules(Some(&origin.clone()), move |filter| {
+                window::open(&app, &Page::Served(uri, origin), filter);
+                drop(hold);
+            });
+        }
+        if files.is_empty() {
+            return glib::ExitCode::SUCCESS;
+        }
         let ready = rules.borrow().clone();
         match ready {
             Some(filter) => {
@@ -54,7 +71,7 @@ fn main() -> glib::ExitCode {
             }
             None => {
                 let (app, rules, hold) = (app.clone(), rules.clone(), app.hold());
-                window::with_rules(move |filter| {
+                window::with_rules(None, move |filter| {
                     *rules.borrow_mut() = Some(filter.clone());
                     for file in &files {
                         window::open(&app, file, filter.clone());

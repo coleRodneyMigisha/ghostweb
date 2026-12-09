@@ -53,14 +53,22 @@ struct Window {
     zoom: gtk4::Label,
     online: Cell<bool>,
     reload_due: Cell<bool>,
+    /// Set when the window shows a page served by this computer.
+    own: Option<String>,
 }
 
-/// Compile the offline rules once, then open windows as asked.
-pub fn with_rules(then: impl FnOnce(Option<webkit6::UserContentFilter>) + 'static) {
+/// Compile the offline rules (plus a served origin, if any), then open windows.
+pub fn with_rules(
+    own: Option<&str>,
+    then: impl FnOnce(Option<webkit6::UserContentFilter>) + 'static,
+) {
     let dir = glib::user_cache_dir().join("ghostweb");
     let store = webkit6::UserContentFilterStore::new(&dir.to_string_lossy());
-    let rules = glib::Bytes::from_static(net::OFFLINE_RULES.as_bytes());
-    store.save("offline", &rules, gio::Cancellable::NONE, move |result| {
+    let rules = glib::Bytes::from_owned(net::rules(own).into_bytes());
+    let id = own.map_or("offline".to_string(), |o| {
+        format!("served-{}", o.rsplit(':').next().unwrap_or_default())
+    });
+    store.save(&id, &rules, gio::Cancellable::NONE, move |result| {
         if let Err(e) = &result {
             eprintln!("ghostweb: offline rules: {e}");
         }
@@ -68,7 +76,23 @@ pub fn with_rules(then: impl FnOnce(Option<webkit6::UserContentFilter>) + 'stati
     });
 }
 
-pub fn open(app: &gtk4::Application, path: &Path, rules: Option<webkit6::UserContentFilter>) {
+/// What a window shows.
+pub enum Page {
+    File(PathBuf),
+    /// A page served by this computer: its address and origin.
+    Served(String, String),
+}
+
+pub fn open(app: &gtk4::Application, page: &Page, rules: Option<webkit6::UserContentFilter>) {
+    // The address of a served page may carry a key, so only the origin is shown.
+    let (uri, label, own) = match page {
+        Page::File(path) => (
+            gio::File::for_path(path).uri().to_string(),
+            path.to_string_lossy().into_owned(),
+            None,
+        ),
+        Page::Served(uri, origin) => (uri.clone(), origin.clone(), Some(origin.clone())),
+    };
     // Nothing a page stores outlives the window.
     let session = webkit6::NetworkSession::new_ephemeral();
     let content = webkit6::UserContentManager::new();
@@ -93,8 +117,15 @@ pub fn open(app: &gtk4::Application, path: &Path, rules: Option<webkit6::UserCon
     let window = gtk4::ApplicationWindow::new(app);
     window.add_css_class("ghostweb");
     window.set_default_size(1100, 800);
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+    let name = match page {
+        Page::File(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()),
+        Page::Served(..) => None,
+    };
     window.set_title(Some(name.as_deref().unwrap_or("ghostweb")));
+    if own.is_some() {
+        let titled = window.clone();
+        view.connect_title_notify(move |view| titled.set_title(view.title().as_deref()));
+    }
 
     let line = |class: &str| {
         let label = gtk4::Label::new(None);
@@ -107,7 +138,7 @@ pub fn open(app: &gtk4::Application, path: &Path, rules: Option<webkit6::UserCon
     notice.set_visible(false);
     let status = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     status.add_css_class("statusline");
-    let shown = gtk4::Label::new(Some(&path.to_string_lossy()));
+    let shown = gtk4::Label::new(Some(&label));
     shown.set_xalign(0.0);
     shown.set_hexpand(true);
     shown.set_ellipsize(pango::EllipsizeMode::Start);
@@ -135,12 +166,15 @@ pub fn open(app: &gtk4::Application, path: &Path, rules: Option<webkit6::UserCon
         zoom,
         online: Cell::new(false),
         reload_due: Cell::new(false),
+        own,
     });
     this.set_online(false);
     this.show_zoom();
     this.connect();
-    let monitor = this.watch(path);
-    let uri = gio::File::for_path(path).uri();
+    let monitor = match page {
+        Page::File(path) => this.watch(path),
+        Page::Served(..) => None,
+    };
     this.view.load_uri(&uri);
     this.window.present();
     this.view.grab_focus();
@@ -162,7 +196,13 @@ impl Window {
             self.network.add_css_class("on");
             self.network.set_text("network on");
         } else {
-            let proxy = webkit6::NetworkProxySettings::new(Some(NO_PROXY), &[]);
+            // Only a served window may go direct, and only to its own port.
+            let direct: Vec<&str> = self
+                .own
+                .iter()
+                .filter_map(|o| o.strip_prefix("http://"))
+                .collect();
+            let proxy = webkit6::NetworkProxySettings::new(Some(NO_PROXY), &direct);
             self.session
                 .set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&proxy));
             match &self.rules {
@@ -209,7 +249,7 @@ impl Window {
             let uri = action.request().and_then(|r| r.uri()).unwrap_or_default();
             let clicked = action.navigation_type() == webkit6::NavigationType::LinkClicked
                 && action.is_user_gesture();
-            let target = net::navigation(&uri, clicked, this.online.get());
+            let target = net::navigation(&uri, clicked, this.online.get(), this.own.as_deref());
             // A link asking for a new window stays in this one.
             match (target, kind) {
                 (Where::Here, Kind::NewWindowAction) => {

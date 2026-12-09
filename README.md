@@ -21,6 +21,7 @@ your browser: only files are affected.
 
 ```sh
 ghostweb page.html
+ghostweb http://127.0.0.1:8000/    # a page served by this computer
 ```
 
 | Key | Action |
@@ -34,6 +35,8 @@ ghostweb page.html
 ## What a page may do
 
 The network is off: a page loads only local files and cannot send anything out.
+A window opened on an address on this computer may also reach that one port,
+and no files.
 A link you click to a web or mail address opens in your browser or mail program.
 Camera, location and similar requests are refused, and nothing a page stores is
 kept after the window closes. Turn the network on only for pages you trust.
